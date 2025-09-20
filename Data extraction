@@ -1,0 +1,46 @@
+# Save as fetch_yahoo.py
+import yfinance as yf
+import pandas as pd
+from datetime import datetime, timedelta
+
+TICKERS = [
+    "RELIANCE.NS",    # RIL
+    "MARUTI.NS",      # Maruti Suzuki
+    "ITC.NS",         # ITC
+    "INFY.NS",        # Infosys
+    "SBIN.NS",        # SBI
+    "ADANIPOWER.NS",  # Adani Power
+    "BDL.NS",         # Bharat Dynamics Ltd (BDL) - verify ticker
+    "JSWENERGY.NS",   # JSW Energy
+    "ONGC.NS",        # ONGC
+    "KALYANKJIL.NS"   # Kalyan Jewellery (verify - may trade as KALYNJ?? check ticker)
+]
+
+# choose end and start
+end = datetime.today()
+start = end - timedelta(days=365)
+
+# fetch daily OHLCV (grouped by ticker)
+data = yf.download(" ".join(TICKERS), start=start.strftime("%Y-%m-%d"), end=end.strftime("%Y-%m-%d"), group_by='ticker', threads=True)
+
+# Example: get Adjusted Close & Volume into a tidy df for all tickers
+frames = []
+for t in TICKERS:
+    if t in data.columns.get_level_values(0):
+        df = data[t].copy()[["Close","Volume"]].reset_index().rename(columns={"Close":"close","Volume":"volume"})
+        df["ticker"] = t
+        frames.append(df)
+prices_df = pd.concat(frames, ignore_index=True)
+
+# Save
+prices_df.to_csv("1y_daily_prices.csv", index=False)
+
+# Fetch fundamentals (basic info) per ticker
+fundamentals = []
+for t in TICKERS:
+    tk = yf.Ticker(t)
+    info = tk.info  # contains many fields: sector, industry, trailingPE, priceToBook, enterpriseToEbitda, dividendYield, ...
+    fundamentals.append({"ticker": t, "info": info})
+# Save minimal table
+fund_table = pd.json_normalize([{"ticker": f["ticker"], **{k: f["info"].get(k, None) for k in ['sector','industry','trailingPE','priceToBook','priceToSalesTrailing12Months','enterpriseToEbitda','trailingEps','dividendYield']}} for f in fundamentals])
+fund_table.to_csv("fundamentals.csv", index=False)
